@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Icon Cutter - 스마트 아이콘 분할기</title>
+    <!-- Google Fonts & Tailwind-like Premium Styles -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --card-bg: rgba(20, 30, 55, 0.6);
+            --accent-color: #3b82f6;
+            --accent-glow: rgba(59, 130, 246, 0.4);
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            --border-color: rgba(255, 255, 255, 0.08);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(59, 130, 246, 0.15) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(147, 51, 234, 0.15) 0px, transparent 50%);
+        }
+
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 2rem 4rem;
+            border-bottom: 1px solid var(--border-color);
+            backdrop-filter: blur(12px);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .logo {
+            font-size: 1.8rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #60a5fa, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .logo span {
+            font-size: 1.8rem;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 2.5rem;
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 2.5rem;
+            flex: 1;
+            width: 100%;
+        }
+
+        /* 컨트롤 패널 */
+        .sidebar {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            padding: 2rem;
+            backdrop-filter: blur(16px);
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+            height: fit-content;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .section-title {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #60a5fa;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding-bottom: 0.8rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+        }
+
+        label {
+            font-size: 0.95rem;
+            font-weight: 500;
+            display: flex;
+            justify-content: space-between;
+            color: var(--text-main);
+        }
+
+        .value-badge {
+            background: rgba(59, 130, 246, 0.2);
+            color: #60a5fa;
+            padding: 0.1rem 0.6rem;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .slider {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: rgba(255, 255, 255, 0.1);
+            outline: none;
+            transition: background 0.3s;
+        }
+
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #60a5fa;
+            cursor: pointer;
+            box-shadow: 0 0 10px var(--accent-glow);
+            transition: transform 0.1s;
+        }
+
+        .slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            padding: 0.9rem 1.5rem;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.3);
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(59, 130, 246, 0.5);
+        }
+
+        .btn:disabled {
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--text-muted);
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        /* 메인 작업 보드 */
+        .workspace {
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        /* 드롭존 */
+        .dropzone {
+            border: 2px dashed rgba(59, 130, 246, 0.3);
+            background: rgba(15, 23, 42, 0.4);
+            border-radius: 24px;
+            padding: 4rem 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 1.5rem;
+            min-height: 350px;
+        }
+
+        .dropzone.dragover {
+            border-color: #60a5fa;
+            background: rgba(59, 130, 246, 0.1);
+            box-shadow: 0 0 30px rgba(59, 130, 246, 0.2);
+        }
+
+        .dropzone-icon {
+            font-size: 4rem;
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .dropzone-text h3 {
+            font-size: 1.4rem;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+        }
+
+        .dropzone-text p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+        }
+
+        /* 뷰어 영역 */
+        .viewer-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            min-height: 450px;
+        }
+
+        .panel {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            position: relative;
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .panel-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text-main);
+        }
+
+        .canvas-wrapper {
+            background-color: #121824;
+            background-image: 
+                linear-gradient(45deg, #182030 25%, transparent 25%), 
+                linear-gradient(-45deg, #182030 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #182030 75%), 
+                linear-gradient(-45deg, transparent 75%, #182030 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+            border-radius: 16px;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: auto;
+            position: relative;
+            min-height: 350px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        canvas {
+            max-width: 100%;
+            max-height: 450px;
+            object-fit: contain;
+            display: block;
+        }
+
+        /* 잘린 이미지 조각 리스트 */
+        .results-container {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .grid-results {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+            gap: 1.2rem;
+            max-height: 400px;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+
+        .grid-results::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .grid-results::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+        }
+
+        .crop-card {
+            background: rgba(10, 15, 26, 0.6);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 0.8rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.8rem;
+            position: relative;
+            transition: all 0.3s;
+            cursor: pointer;
+            group: hover;
+        }
+
+        .crop-card:hover {
+            border-color: #60a5fa;
+            transform: translateY(-4px);
+            box-shadow: 0 8px 15px rgba(59, 130, 246, 0.15);
+        }
+
+        .crop-img-container {
+            width: 70px;
+            height: 70px;
+            background-color: #121824;
+            background-image: 
+                linear-gradient(45deg, #182030 25%, transparent 25%), 
+                linear-gradient(-45deg, #182030 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #182030 75%), 
+                linear-gradient(-45deg, transparent 75%, #182030 75%);
+            background-size: 10px 10px;
+            background-position: 0 0, 0 5px, 5px -5px, -5px 0px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .crop-img-container img {
+            max-width: 90%;
+            max-height: 90%;
+            object-fit: contain;
+        }
+
+        .crop-info {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            text-align: center;
+            width: 100%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .card-badge {
+            position: absolute;
+            top: 6px;
+            left: 6px;
+            background: rgba(0, 0, 0, 0.6);
+            color: #60a5fa;
+            border-radius: 6px;
+            font-size: 0.7rem;
+            padding: 1px 4px;
+            font-weight: 600;
+        }
+
+        .bg-selector {
+            display: flex;
+            gap: 0.4rem;
+        }
+
+        .bg-dot {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: all 0.2s;
+        }
+
+        .bg-dot:hover {
+            transform: scale(1.1);
+        }
+
+        .bg-dot.active {
+            border-color: #60a5fa;
+        }
+
+        /* 토글 스위치 */
+        .switch-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 22px;
+        }
+
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider-round {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(255, 255, 255, 0.1);
+            transition: .3s;
+            border-radius: 34px;
+        }
+
+        .slider-round:before {
+            position: absolute;
+            content: "";
+            height: 16px;
+            width: 16px;
+            left: 3px;
+            bottom: 3px;
+            background-color: var(--text-muted);
+            transition: .3s;
+            border-radius: 50%;
+        }
+
+        input:checked + .slider-round {
+            background-color: #3b82f6;
+        }
+
+        input:checked + .slider-round:before {
+            transform: translateX(22px);
+            background-color: white;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">
+            <span>✂️</span> Icon Cutter
+        </div>
+        <div>
+            <span style="color: var(--text-muted); font-size: 0.9rem;">스마트 무설치형 아이콘 분배기</span>
+        </div>
+    </header>
+
+    <div class="container">
+        <!-- 사이드바 설정 영역 -->
+        <div class="sidebar">
+            <div class="section-title">조정 패널</div>
+
+            <!-- 알파 감도 조절 -->
+            <div class="control-group">
+                <label for="alphaThreshold">
+                    알파 감도 (투명도 감지)
+                    <span class="value-badge" id="alphaVal">10</span>
+                </label>
+                <input type="range" id="alphaThreshold" class="slider" min="1" max="250" value="10">
+                <span style="font-size: 0.75rem; color: var(--text-muted);">낮을수록 극도로 투명한 영역까지 이미지로 잡습니다.</span>
+            </div>
+
+            <!-- 최소 크기 필터 -->
+            <div class="control-group">
+                <label for="minSize">
+                    최소 크기 (가로/세로 px)
+                    <span class="value-badge" id="sizeVal">8px</span>
+                </label>
+                <input type="range" id="minSize" class="slider" min="2" max="100" value="8">
+                <span style="font-size: 0.75rem; color: var(--text-muted);">이 크기보다 작은 영역은 먼지/노이즈로 판단해 제외합니다.</span>
+            </div>
+
+            <!-- 가상 패딩 기법 활성화 -->
+            <div class="switch-container">
+                <span style="font-size: 0.95rem; font-weight: 500;">가상 테두리 패딩 (20px)</span>
+                <label class="switch">
+                    <input type="checkbox" id="usePadding" checked>
+                    <span class="slider-round"></span>
+                </label>
+            </div>
+            <span style="font-size: 0.75rem; color: var(--text-muted); margin-top: -1.5rem;">이미지 외곽선에 완전히 밀착된 아이콘의 경계를 구제해 줍니다.</span>
+
+            <div class="section-title">동작</div>
+            
+            <button class="btn" id="btnZip" disabled>
+                <span>📦</span> ZIP 파일로 일괄 저장
+            </button>
+        </div>
+
+        <!-- 메인 작업 공간 -->
+        <div class="workspace">
+            <!-- 드롭존 (최초 화면) -->
+            <div id="dropzone" class="dropzone">
+                <div class="dropzone-icon">📥</div>
+                <div class="dropzone-text">
+                    <h3>여기에 이미지를 드래그 앤 드롭 하세요</h3>
+                    <p>또는 화면을 클릭하여 파일 선택 (PNG, JPG, WEBP 지원)</p>
+                </div>
+                <input type="file" id="fileInput" class="hidden" accept="image/*">
+            </div>
+
+            <!-- 뷰어 화면 (이미지 업로드 시 표시) -->
+            <div id="viewer" class="viewer-container hidden">
+                <!-- 원본 & Bounding Box 미리보기 -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">실시간 경계 검출 미리보기</div>
+                    </div>
+                    <div class="canvas-wrapper">
+                        <canvas id="previewCanvas"></canvas>
+                    </div>
+                </div>
+
+                <!-- 이진화 맵 (어떻게 픽셀을 인식하는지 분석 화면) -->
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">이진화 탐지 맵 (감지 상태 분석)</div>
+                        <div class="bg-selector">
+                            <div class="bg-dot active" style="background: #121824;" data-bg="dark"></div>
+                            <div class="bg-dot" style="background: #ffffff;" data-bg="light"></div>
+                        </div>
+                    </div>
+                    <div class="canvas-wrapper" id="thresholdWrapper">
+                        <canvas id="thresholdCanvas"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 잘라낸 결과 조각들 -->
+            <div id="resultsPanel" class="results-container hidden">
+                <div class="results-header">
+                    <div class="panel-title" style="color: #60a5fa; font-weight: 600;">
+                        검출된 조각 (<span id="iconCount">0</span>개)
+                    </div>
+                    <span style="font-size: 0.85rem; color: var(--text-muted);">각 조각을 클릭하면 개별 다운로드가 가능합니다.</span>
+                </div>
+                <div id="gridResults" class="grid-results">
+                    <!-- Crop 카드 동적 생성 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DOM 요소
+        const dropzone = document.getElementById('dropzone');
+        const fileInput = document.getElementById('fileInput');
+        const viewer = document.getElementById('viewer');
+        const resultsPanel = document.getElementById('resultsPanel');
+        const previewCanvas = document.getElementById('previewCanvas');
+        const thresholdCanvas = document.getElementById('thresholdCanvas');
+        const gridResults = document.getElementById('gridResults');
+        const iconCount = document.getElementById('iconCount');
+        const btnZip = document.getElementById('btnZip');
+
+        // 슬라이더 및 입력 요소
+        const alphaSlider = document.getElementById('alphaThreshold');
+        const alphaVal = document.getElementById('alphaVal');
+        const sizeSlider = document.getElementById('minSize');
+        const sizeVal = document.getElementById('sizeVal');
+        const usePaddingCheckbox = document.getElementById('usePadding');
+        const bgDots = document.querySelectorAll('.bg-dot');
+        const thresholdWrapper = document.getElementById('thresholdWrapper');
+
+        // 상태 변수
+        let currentImage = null;
+        let detectedBoxes = [];
+        let croppedImages = []; // { dataUrl, w, h, id }
+
+        // 이벤트 리스너 등록
+        dropzone.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', handleFileSelect);
+
+        // 드래그앤드롭 이벤트
+        dropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropzone.classList.add('dragover');
+        });
+        dropzone.addEventListener('dragleave', () => {
+            dropzone.classList.remove('dragover');
+        });
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                processFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        // 슬라이더 조절 시 실시간 분석 업데이트
+        alphaSlider.addEventListener('input', () => {
+            alphaVal.textContent = alphaSlider.value;
+            if (currentImage) analyzeImage();
+        });
+        sizeSlider.addEventListener('input', () => {
+            sizeVal.textContent = sizeSlider.value + 'px';
+            if (currentImage) analyzeImage();
+        });
+        usePaddingCheckbox.addEventListener('change', () => {
+            if (currentImage) analyzeImage();
+        });
+
+        // 배경 톤 체인저
+        bgDots.forEach(dot => {
+            dot.addEventListener('click', () => {
+                bgDots.forEach(d => d.classList.remove('active'));
+                dot.classList.add('active');
+                const bg = dot.getAttribute('data-bg');
+                if (bg === 'light') {
+                    thresholdWrapper.style.backgroundColor = '#ffffff';
+                    thresholdWrapper.style.backgroundImage = 'none';
+                } else {
+                    thresholdWrapper.style.backgroundColor = '#121824';
+                    thresholdWrapper.style.backgroundImage = `
+                        linear-gradient(45deg, #182030 25%, transparent 25%), 
+                        linear-gradient(-45deg, #182030 25%, transparent 25%), 
+                        linear-gradient(45deg, transparent 75%, #182030 75%), 
+                        linear-gradient(-45deg, transparent 75%, #182030 75%)`;
+                }
+            });
+        });
+
+        // 일괄 ZIP 파일 저장
+        btnZip.addEventListener('click', downloadAllAsZip);
+
+        function handleFileSelect(e) {
+            if (e.target.files.length > 0) {
+                processFile(e.target.files[0]);
+            }
+        }
+
+        // 파일 처리 및 이미지 로드
+        function processFile(file) {
+            if (!file.type.startsWith('image/')) {
+                alert('이미지 파일만 지원합니다.');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    currentImage = img;
+                    dropzone.classList.add('hidden');
+                    viewer.classList.remove('hidden');
+                    resultsPanel.classList.remove('hidden');
+                    btnZip.removeAttribute('disabled');
+                    analyzeImage();
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // 이미지 분석 핵심 알고리즘
+        function analyzeImage() {
+            if (!currentImage) return;
+
+            const usePadding = usePaddingCheckbox.checked;
+            const padding = usePadding ? 20 : 0;
+
+            const srcW = currentImage.width;
+            const srcH = currentImage.height;
+
+            // 가상 패딩을 고려하여 내부 분석용 오프스크린 캔버스 세팅
+            const canvas = document.createElement('canvas');
+            canvas.width = srcW + (padding * 2);
+            canvas.height = srcH + (padding * 2);
+            const ctx = canvas.getContext('2d');
+
+            // 검은색/투명 배경으로 클리어 후 패딩 위치에 그리기
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(currentImage, padding, padding, srcW, srcH);
+
+            // 픽셀 분석 시작
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const data = imgData.data;
+            const w = canvas.width;
+            const h = canvas.height;
+
+            const threshold = parseInt(alphaSlider.value, 10);
+            const minSize = parseInt(sizeSlider.value, 10);
+
+            // 1. 이진화 맵 배열 생성 (감지 유무 지도)
+            const binaryMap = new Uint8Array(w * h);
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i];
+                const g = data[i+1];
+                const b = data[i+2];
+                const alpha = data[i+3];
+
+                // 투명 배경이거나 흰색 배경인 경우 유연하게 감지하는 규칙
+                // 1) 알파 채널이 있는 PNG의 투명도 판단
+                let isContent = alpha > threshold;
+                
+                // 2) 알파 채널이 없거나(255) 배경이 불투명한 흰색에 가까울 때 감지 (JPG 구제)
+                if (alpha === 255) {
+                    const brightness = (r + g + b) / 3;
+                    isContent = brightness < (255 - threshold); // 어두운 영역을 이미지 콘텐츠로 감지
+                }
+
+                binaryMap[i/4] = isContent ? 1 : 0;
+            }
+
+            // 2. 이진화 탐지 맵 렌더링
+            thresholdCanvas.width = w;
+            thresholdCanvas.height = h;
+            const threshCtx = thresholdCanvas.getContext('2d');
+            const threshImgData = threshCtx.createImageData(w, h);
+            for (let i = 0; i < binaryMap.length; i++) {
+                const isSet = binaryMap[i];
+                const idx = i * 4;
+                threshImgData.data[idx] = isSet ? 59 : 18;     // 3b82f6 블루 계열
+                threshImgData.data[idx+1] = isSet ? 130 : 24;
+                threshImgData.data[idx+2] = isSet ? 246 : 36;
+                threshImgData.data[idx+3] = isSet ? 220 : 50;  // 배경은 흐릿하게, 아이콘은 강하게
+            }
+            threshCtx.putImageData(threshImgData, 0, 0);
+
+            // 3. BFS 기반 연결 요소(Contours) 탐색
+            const visited = new Uint8Array(w * h);
+            detectedBoxes = [];
+            const imgArea = w * h;
+
+            for (let y = 0; y < h; y++) {
+                for (let x = 0; x < w; x++) {
+                    const pos = y * w + x;
+                    if (binaryMap[pos] === 1 && !visited[pos]) {
+                        // 새로운 덩어리 발견! BFS 시작
+                        let minX = x, maxX = x, minY = y, maxY = y;
+                        const queue = [[x, y]];
+                        visited[pos] = 1;
+
+                        let head = 0;
+                        while (head < queue.length) {
+                            const [cx, cy] = queue[head++];
+
+                            if (cx < minX) minX = cx;
+                            if (cx > maxX) maxX = cx;
+                            if (cy < minY) minY = cy;
+                            if (cy > maxY) maxY = cy;
+
+                            // 4방향 탐색
+                            const dirs = [[cx+1, cy], [cx-1, cy], [cx, cy+1], [cx, cy-1]];
+                            for (const [nx, ny] of dirs) {
+                                if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
+                                    const nPos = ny * w + nx;
+                                    if (binaryMap[nPos] === 1 && !visited[nPos]) {
+                                        visited[nPos] = 1;
+                                        queue.push([nx, ny]);
+                                    }
+                                }
+                            }
+                        }
+
+                        const boxW = maxX - minX + 1;
+                        const boxH = maxY - minY + 1;
+
+                        // Case 1 필터링: 전체 이미지 대비 80% 이상을 점유하는 외각선은 무시(배경)
+                        if ((boxW * boxH) > (imgArea * 0.8)) {
+                            continue;
+                        }
+
+                        // 최소 크기 필터링
+                        if (boxW >= minSize && boxH >= minSize) {
+                            detectedBoxes.push({ x: minX, y: minY, w: boxW, h: boxH });
+                        }
+                    }
+                }
+            }
+
+            // 4. 실시간 미리보기 렌더링 (원본 위에 녹색 경계 사각형 표시)
+            previewCanvas.width = w;
+            previewCanvas.height = h;
+            const prevCtx = previewCanvas.getContext('2d');
+            prevCtx.drawImage(canvas, 0, 0);
+
+            // Bounding Box 그리기
+            prevCtx.lineWidth = 2;
+            prevCtx.strokeStyle = '#10b981'; // 에메랄드 그린
+            prevCtx.shadowColor = 'rgba(16, 185, 129, 0.5)';
+            prevCtx.shadowBlur = 4;
+
+            detectedBoxes.forEach(box => {
+                prevCtx.strokeRect(box.x, box.y, box.w, box.h);
+            });
+
+            // 5. 잘라낸 아이콘 그리드에 그리기
+            renderCroppedItems(canvas);
+        }
+
+        // 잘라낸 이미지 렌더링 및 다운로드 카드 배치
+        function renderCroppedItems(sourceCanvas) {
+            gridResults.innerHTML = '';
+            croppedImages = [];
+            iconCount.textContent = detectedBoxes.length;
+
+            if (detectedBoxes.length === 0) {
+                gridResults.innerHTML = `
+                    <div style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 2rem;">
+                        감지된 아이콘이 없습니다. 감도 슬라이더를 조정해 보세요.
+                    </div>`;
+                btnZip.setAttribute('disabled', 'true');
+                return;
+            }
+
+            btnZip.removeAttribute('disabled');
+
+            detectedBoxes.forEach((box, index) => {
+                // 개별 아이콘 크롭을 위한 오프스크린 캔버스 생성
+                const cropCanvas = document.createElement('canvas');
+                cropCanvas.width = box.w;
+                cropCanvas.height = box.h;
+                const cropCtx = cropCanvas.getContext('2d');
+
+                cropCtx.drawImage(
+                    sourceCanvas, 
+                    box.x, box.y, box.w, box.h, // 원본 소스 영역
+                    0, 0, box.w, box.h          // 대상 캔버스 영역
+                );
+
+                const dataUrl = cropCanvas.toDataURL('image/png');
+                croppedImages.push({
+                    id: index,
+                    dataUrl: dataUrl,
+                    w: box.w,
+                    h: box.h
+                });
+
+                // Crop 카드 UI 추가
+                const card = document.createElement('div');
+                card.className = 'crop-card';
+                card.innerHTML = `
+                    <span class="card-badge">#${index + 1}</span>
+                    <div class="crop-img-container">
+                        <img src="${dataUrl}" alt="icon_${index}">
+                    </div>
+                    <div class="crop-info">${box.w} × ${box.h} px</div>
+                `;
+
+                // 카드 클릭 시 개별 다운로드
+                card.addEventListener('click', () => {
+                    const a = document.createElement('a');
+                    a.href = dataUrl;
+                    a.download = `icon_${index + 1}.png`;
+                    a.click();
+                });
+
+                gridResults.appendChild(card);
+            });
+        }
+
+        // ZIP 파일 패키징 및 전체 다운로드
+        function downloadAllAsZip() {
+            if (croppedImages.length === 0) return;
+
+            const zip = new JSZip();
+            const folder = zip.folder("extracted_icons");
+
+            croppedImages.forEach(item => {
+                // DataURL에서 base64 부분만 분리하여 ZIP 폴더에 추가
+                const base64Data = item.dataUrl.split(',')[1];
+                folder.file(`icon_${item.id + 1}.png`, base64Data, { base64: true });
+            });
+
+            zip.generateAsync({ type: "blob" }).then((content) => {
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(content);
+                a.download = `extracted_icons_${Date.now()}.zip`;
+                a.click();
+            });
+        }
+    </script>
+</body>
+</html>
